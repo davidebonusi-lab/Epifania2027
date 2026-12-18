@@ -24,7 +24,7 @@ button{font:600 15px system-ui,sans-serif;border:0;border-radius:10px;padding:12
 h2{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
 h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
 .row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-family:system-ui,sans-serif}
-.dish{font-weight:600}.who{color:var(--mute);font-size:14px}.note{font-size:13px;color:var(--mute);font-style:italic}
+.dish{font-weight:600}.who{color:var(--mute);font-size:14px}.note{font-size:.85em;font-weight:400;font-style:italic;color:var(--mute)}
 .del{background:none;color:var(--mute);padding:4px 8px;font-size:16px}
 .empty{background:var(--warn);border-radius:8px;padding:8px 10px;font:14px system-ui,sans-serif;color:var(--mute)}
 .banner{background:var(--warn);border-radius:10px;padding:10px 12px;font:14px system-ui,sans-serif;margin-bottom:14px}
@@ -138,8 +138,8 @@ function render(){
       const l=document.createElement("div");
       const d=document.createElement("div");d.className="dish";d.textContent=i.dish||"";
       const w=document.createElement("div");w.className="who";w.textContent=i.who||"";
+      if(i.note){const n=document.createElement("span");n.className="note";n.textContent=" ("+i.note+")";d.appendChild(n)}
       l.appendChild(d);l.appendChild(w);
-      if(i.note){const n=document.createElement("div");n.className="note";n.textContent=i.note;l.appendChild(n)}
       r.appendChild(l);
       if(isOrg||my.includes(i.id)){
         const x=document.createElement("button");x.className="del";x.textContent="✕";x.title="Rimuovi";x.setAttribute("aria-label","Rimuovi "+(i.dish||""));
