@@ -114,7 +114,6 @@ const mine=()=>{try{return JSON.parse(store("mieiId")||"[]")}catch(e){return[]}}
 const addMine=id=>store("mieiId",JSON.stringify(mine().concat(id)));
 
 CATS.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("cat").appendChild(o)});
-$("who").value=store("nome")||"";
 
 function banner(t){$("banner").textContent=t;$("banner").classList.toggle("hidden",!t)}
 
@@ -183,7 +182,7 @@ $("addBtn").addEventListener("click",async()=>{
   $("addBtn").disabled=true;
   try{
     const ref=await col.add({who,dish,category:$("cat").value,note:$("note").value.trim(),createdAt:Date.now()});
-    addMine(ref.id);store("nome",who);
+    addMine(ref.id);
     $("dish").value="";$("note").value="";banner("");
   }catch(e){banner("Non sono riuscito a salvare. Controlla la connessione e riprova.")}
   check();
