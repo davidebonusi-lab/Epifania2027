@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<title>Chi porta cosa alla festa</title>
+<title>Ritrovo invernale dagli Alpini</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{--bg:#faf7f2;--card:#fff;--ink:#2a2420;--mute:#7a6f66;--line:#e8e0d5;--accent:#d9541e;--accent-ink:#fff;--warn:#fff3e8}
@@ -30,21 +30,49 @@ h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
 .banner{background:var(--warn);border-radius:10px;padding:10px 12px;font:14px system-ui,sans-serif;margin-bottom:14px}
 .org{font:13px system-ui,sans-serif;color:var(--mute);display:flex;gap:8px;align-items:center;margin-top:8px}
 .org input{width:auto}
+.top{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+.hat{width:84px;flex:none}
+.top h1{margin:0 0 4px;font-size:25px;line-height:1.15}
+.when{font:600 15px system-ui,sans-serif}
+.where{font:14px system-ui,sans-serif;color:var(--accent)}
+.bar{display:flex;align-items:center;gap:10px;margin:8px 0;font-family:system-ui,sans-serif;font-size:14px}
+.bar .lab{width:78px;flex:none}
+.bar .track{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:8px;height:22px;overflow:hidden}
+.bar .fill{height:100%;background:var(--accent);border-radius:7px;min-width:0;transition:width .3s}
+.bar .num{width:24px;text-align:right;font-weight:700}
 .hidden{display:none}
 </style>
 </head>
 <body>
 <main>
-<h1>🍕 Chi porta cosa?</h1>
-<p class="sub">Scrivi cosa porti alla festa: la lista si aggiorna per tutti in tempo reale.</p>
+<header class="top">
+  <svg class="hat" viewBox="0 0 120 90" role="img" aria-label="Cappello alpino con penna nera">
+  <path d="M82 52 C92 32 100 16 107 6 C105 24 99 40 89 56 Z" fill="#1a1a1a" stroke="#9aa08f" stroke-width=".8"/>
+  <ellipse cx="60" cy="64" rx="52" ry="13" fill="#4d5444"/>
+  <path d="M24 62 C26 32 44 18 62 18 C80 18 94 32 96 62 Z" fill="#6b7360"/>
+  <path d="M62 18 C57 30 57 42 62 54" fill="none" stroke="#565d4a" stroke-width="3" stroke-linecap="round"/>
+  <path d="M24 56 C45 63 78 63 96 56 L97 63 C78 70 45 70 23 63 Z" fill="#2f332b"/>
+  <circle cx="45" cy="60" r="4.5" fill="#d9b44a"/>
+</svg>
+  <div>
+    <h1>Ritrovo invernale dagli Alpini</h1>
+    <div class="when">📅 3 gennaio 2027</div>
+    <a class="where" href="https://maps.app.goo.gl/NPcc9koNJoZUethv8?g_st=ig" target="_blank" rel="noopener">📍 Come arrivare (Google Maps)</a>
+  </div>
+</header>
+<p class="sub">Scrivi cosa porti: la lista si aggiorna per tutti in tempo reale.</p>
 <div id="banner" class="banner hidden"></div>
-<button class="big" id="waBtn" type="button" style="margin-bottom:14px">Condividi la lista su WhatsApp</button>
 
 <div class="stats">
   <div class="stat"><b id="nDishes">0</b><span>piatti</span></div>
   <div class="stat"><b id="nPeople">0</b><span>persone</span></div>
   <div class="stat"><b id="nMissing">–</b><span>categorie vuote</span></div>
 </div>
+
+<section class="card">
+  <h2>Riepilogo di cosa viene portato</h2>
+  <div id="chart" role="img" aria-label="Grafico dei piatti per categoria"></div>
+</section>
 
 <section class="card">
   <label for="who">Il tuo nome</label>
@@ -66,7 +94,6 @@ h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 // ====== 1) INCOLLA QUI LA CONFIGURAZIONE DI FIREBASE (vedi GUIDA.md) ======
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = { 
   apiKey: "AIzaSyADEVw0X17dpgM8XHJQu6YesnDopKmxyZo",
   authDomain: "epifania-2027.firebaseapp.com",
@@ -127,6 +154,23 @@ function render(){
   $("nDishes").textContent=items.length;
   $("nPeople").textContent=people.size;
   $("nMissing").textContent=empty;
+  drawChart();
+}
+
+function drawChart(){
+  const c=$("chart");c.textContent="";
+  const counts=CATS.map(k=>items.filter(i=>i.category===k).length);
+  const max=Math.max(1,...counts);
+  CATS.forEach((k,n)=>{
+    const r=document.createElement("div");r.className="bar";
+    const l=document.createElement("span");l.className="lab";l.textContent=k;
+    const t=document.createElement("div");t.className="track";
+    const f=document.createElement("div");f.className="fill";f.style.width=(counts[n]/max*100)+"%";
+    t.appendChild(f);
+    const m=document.createElement("span");m.className="num";m.textContent=counts[n];
+    r.appendChild(l);r.appendChild(t);r.appendChild(m);c.appendChild(r);
+  });
+  if(!items.length){const e=document.createElement("div");e.className="empty";e.textContent="Ancora nessun piatto: sii il primo!";c.appendChild(e)}
 }
 
 function check(){$("addBtn").disabled=!(col&&$("who").value.trim()&&$("dish").value.trim())}
@@ -143,20 +187,6 @@ $("addBtn").addEventListener("click",async()=>{
     $("dish").value="";$("note").value="";banner("");
   }catch(e){banner("Non sono riuscito a salvare. Controlla la connessione e riprova.")}
   check();
-});
-
-$("waBtn").addEventListener("click",()=>{
-  let t="🍕 Chi porta cosa alla festa\n";const vuote=[];
-  CATS.forEach(c=>{
-    const m=items.filter(i=>i.category===c);
-    if(!m.length){vuote.push(c);return}
-    t+="\n*"+c+"*\n"+m.map(i=>"- "+i.dish+" ("+i.who+")").join("\n")+"\n";
-  });
-  if(vuote.length)t+="\nMancano ancora: "+vuote.join(", ")+"\n";
-  t+="\nAggiungi il tuo piatto qui: "+location.href.split("#")[0];
-  const a=document.createElement("a");
-  a.href="https://wa.me/?text="+encodeURIComponent(t);a.target="_blank";a.rel="noopener";
-  document.body.appendChild(a);a.click();a.remove();
 });
 
 render();
