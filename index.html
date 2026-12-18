@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Chi porta cosa alla festa</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#2a2420;--mute:#7a6f66;--line:#e8e0d5;--accent:#d9541e;--accent-ink:#fff;--warn:#fff3e8}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1b1815;--card:#26221e;--ink:#f1ebe3;--mute:#a09488;--line:#3a342e;--accent:#f0733f;--accent-ink:#1b1815;--warn:#33271d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Georgia,"Times New Roman",serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:28px;margin:8px 0 4px}
+.sub{color:var(--mute);margin:0 0 18px;font:14px system-ui,sans-serif}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+label{display:block;font:600 13px system-ui,sans-serif;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+button{font:600 15px system-ui,sans-serif;border:0;border-radius:10px;padding:12px 16px;cursor:pointer}
+.big{width:100%;background:var(--accent);color:var(--accent-ink)}
+.big:disabled{opacity:.5;cursor:default}
+.stats{display:flex;gap:10px;margin-bottom:16px;font-family:system-ui,sans-serif}
+.stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px}.stat span{font-size:12px;color:var(--mute)}
+h2{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-family:system-ui,sans-serif}
+.dish{font-weight:600}.who{color:var(--mute);font-size:14px}.note{font-size:13px;color:var(--mute);font-style:italic}
+.del{background:none;color:var(--mute);padding:4px 8px;font-size:16px}
+.empty{background:var(--warn);border-radius:8px;padding:8px 10px;font:14px system-ui,sans-serif;color:var(--mute)}
+.banner{background:var(--warn);border-radius:10px;padding:10px 12px;font:14px system-ui,sans-serif;margin-bottom:14px}
+.org{font:13px system-ui,sans-serif;color:var(--mute);display:flex;gap:8px;align-items:center;margin-top:8px}
+.org input{width:auto}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>🍕 Chi porta cosa?</h1>
+<p class="sub">Scrivi cosa porti alla festa: la lista si aggiorna per tutti in tempo reale.</p>
+<div id="banner" class="banner hidden"></div>
+<button class="big" id="waBtn" type="button" style="margin-bottom:14px">Condividi la lista su WhatsApp</button>
+
+<div class="stats">
+  <div class="stat"><b id="nDishes">0</b><span>piatti</span></div>
+  <div class="stat"><b id="nPeople">0</b><span>persone</span></div>
+  <div class="stat"><b id="nMissing">–</b><span>categorie vuote</span></div>
+</div>
+
+<section class="card">
+  <label for="who">Il tuo nome</label>
+  <input id="who" maxlength="40" autocomplete="name" placeholder="Es. Marco">
+  <label for="dish">Cosa porti</label>
+  <input id="dish" maxlength="80" placeholder="Es. Tiramisù">
+  <label for="cat">Categoria</label>
+  <select id="cat"></select>
+  <label for="note">Note (facoltativo)</label>
+  <input id="note" maxlength="80" placeholder="Es. senza glutine, per 6 persone">
+  <button class="big" id="addBtn" style="margin-top:14px" disabled>Aggiungi alla lista</button>
+</section>
+
+<div id="list"></div>
+<label class="org"><input type="checkbox" id="orgChk"> Sono l'organizzatore (posso rimuovere tutto)</label>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ====== 1) INCOLLA QUI LA CONFIGURAZIONE DI FIREBASE (vedi GUIDA.md) ======
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyADEVw0X17dpgM8XHJQu6YesnDopKmxyZo",
+  authDomain: "epifania-2027.firebaseapp.com",
+  projectId: "epifania-2027",
+  storageBucket: "epifania-2027.firebasestorage.app",
+  messagingSenderId: "161218710979",
+  appId: "1:161218710979:web:b9c06956a054364ccfc176",
+  measurementId: "G-SYG52FGP22"
+};
+// ==========================================================================
+
+const CATS=["Antipasti","Bere","Dolci"];
+const $=id=>document.getElementById(id);
+let col=null,items=[];
+
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+const mine=()=>{try{return JSON.parse(store("mieiId")||"[]")}catch(e){return[]}};
+const addMine=id=>store("mieiId",JSON.stringify(mine().concat(id)));
+
+CATS.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("cat").appendChild(o)});
+$("who").value=store("nome")||"";
+
+function banner(t){$("banner").textContent=t;$("banner").classList.toggle("hidden",!t)}
+
+function render(){
+  const list=$("list");list.textContent="";
+  const isOrg=$("orgChk").checked,my=mine();
+  const people=new Set(items.map(i=>(i.who||"").trim().toLowerCase()).filter(Boolean));
+  let empty=0;
+  CATS.forEach(cat=>{
+    const m=items.filter(i=>i.category===cat).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+    if(!m.length)empty++;
+    const card=document.createElement("section");card.className="card";
+    const h=document.createElement("h2");h.appendChild(document.createTextNode(cat));
+    const s=document.createElement("small");s.textContent=m.length?m.length+(m.length===1?" piatto":" piatti"):"";
+    h.appendChild(s);card.appendChild(h);
+    if(!m.length){const e=document.createElement("div");e.className="empty";e.textContent="Ancora niente: serve qualcuno!";card.appendChild(e)}
+    m.forEach(i=>{
+      const r=document.createElement("div");r.className="row";
+      const l=document.createElement("div");
+      const d=document.createElement("div");d.className="dish";d.textContent=i.dish||"";
+      const w=document.createElement("div");w.className="who";w.textContent=i.who||"";
+      l.appendChild(d);l.appendChild(w);
+      if(i.note){const n=document.createElement("div");n.className="note";n.textContent=i.note;l.appendChild(n)}
+      r.appendChild(l);
+      if(isOrg||my.includes(i.id)){
+        const x=document.createElement("button");x.className="del";x.textContent="✕";x.title="Rimuovi";x.setAttribute("aria-label","Rimuovi "+(i.dish||""));
+        x.onclick=()=>{
+          if(x.dataset.sure){col.doc(i.id).delete().catch(()=>banner("Non sono riuscito a rimuoverlo."))}
+          else{x.dataset.sure="1";x.textContent="Sicuro?";setTimeout(()=>{x.dataset.sure="";x.textContent="✕"},3000)}
+        };
+        r.appendChild(x);
+      }
+      card.appendChild(r);
+    });
+    list.appendChild(card);
+  });
+  $("nDishes").textContent=items.length;
+  $("nPeople").textContent=people.size;
+  $("nMissing").textContent=empty;
+}
+
+function check(){$("addBtn").disabled=!(col&&$("who").value.trim()&&$("dish").value.trim())}
+["who","dish"].forEach(id=>$(id).addEventListener("input",check));
+$("orgChk").addEventListener("change",render);
+
+$("addBtn").addEventListener("click",async()=>{
+  const who=$("who").value.trim(),dish=$("dish").value.trim();
+  if(!who||!dish||!col)return;
+  $("addBtn").disabled=true;
+  try{
+    const ref=await col.add({who,dish,category:$("cat").value,note:$("note").value.trim(),createdAt:Date.now()});
+    addMine(ref.id);store("nome",who);
+    $("dish").value="";$("note").value="";banner("");
+  }catch(e){banner("Non sono riuscito a salvare. Controlla la connessione e riprova.")}
+  check();
+});
+
+$("waBtn").addEventListener("click",()=>{
+  let t="🍕 Chi porta cosa alla festa\n";const vuote=[];
+  CATS.forEach(c=>{
+    const m=items.filter(i=>i.category===c);
+    if(!m.length){vuote.push(c);return}
+    t+="\n*"+c+"*\n"+m.map(i=>"- "+i.dish+" ("+i.who+")").join("\n")+"\n";
+  });
+  if(vuote.length)t+="\nMancano ancora: "+vuote.join(", ")+"\n";
+  t+="\nAggiungi il tuo piatto qui: "+location.href.split("#")[0];
+  const a=document.createElement("a");
+  a.href="https://wa.me/?text="+encodeURIComponent(t);a.target="_blank";a.rel="noopener";
+  document.body.appendChild(a);a.click();a.remove();
+});
+
+render();
+if(!firebaseConfig.apiKey||firebaseConfig.apiKey.indexOf("INCOLLA")===0){
+  banner("Configurazione mancante: apri index.html e incolla i dati di Firebase (vedi GUIDA.md).");
+}else{
+  try{
+    firebase.initializeApp(firebaseConfig);
+    col=firebase.firestore().collection("piatti");
+    const timer=setTimeout(()=>banner("Sto aspettando i dati… la lista potrebbe non essere aggiornata."),10000);
+    col.onSnapshot(snap=>{
+      clearTimeout(timer);banner("");
+      items=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
+      render();check();
+    },err=>{clearTimeout(timer);banner("Non riesco a leggere la lista ("+(err&&err.code||"errore")+"). Controlla le regole di Firestore.")});
+    check();
+  }catch(e){banner("Errore nella configurazione di Firebase.")}
+}
+</script>
+</body>
+</html>
