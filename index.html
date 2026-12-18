@@ -36,7 +36,7 @@ h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
 .when{font:600 15px system-ui,sans-serif}
 .where{font:14px system-ui,sans-serif;color:var(--accent)}
 .bar{display:flex;align-items:center;gap:10px;margin:8px 0;font-family:system-ui,sans-serif;font-size:14px}
-.bar .lab{width:78px;flex:none}
+.bar .lab{width:104px;flex:none}
 .bar .track{flex:1;background:var(--bg);border:1px solid var(--line);border-radius:8px;height:22px;overflow:hidden}
 .bar .fill{height:100%;background:var(--accent);border-radius:7px;min-width:0;transition:width .3s}
 .bar .num{width:24px;text-align:right;font-weight:700}
@@ -76,14 +76,15 @@ h2 small{font:13px system-ui,sans-serif;color:var(--mute)}
 
 <section class="card">
   <label for="who">Il tuo nome</label>
-  <input id="who" maxlength="40" autocomplete="name" placeholder="Es. Marco">
+  <input id="who" maxlength="40" autocomplete="name">
   <label for="dish">Cosa porti</label>
   <input id="dish" maxlength="80" placeholder="Es. Tiramisù">
   <label for="cat">Categoria</label>
   <select id="cat"></select>
-  <label for="note">Note (facoltativo)</label>
-  <input id="note" maxlength="80" placeholder="Es. senza glutine, per 6 persone">
+  <label for="note">Note e quantità (facoltativo)</label>
+  <input id="note" maxlength="80" placeholder="Es. quantità: 2 kg, senza glutine">
   <button class="big" id="addBtn" style="margin-top:14px" disabled>Aggiungi alla lista</button>
+  <button class="big hidden" id="cancelBtn" type="button" style="margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)">Annulla modifica</button>
 </section>
 
 <div id="list"></div>
@@ -106,6 +107,8 @@ const firebaseConfig = {
 // ==========================================================================
 
 const CATS=["Antipasti","Bere","Dolci"];
+const LABEL={Dolci:"Dolci e Frutta"};const lab=c=>LABEL[c]||c;
+let editId=null;
 const $=id=>document.getElementById(id);
 let col=null,items=[];
 
@@ -113,7 +116,7 @@ function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localSto
 const mine=()=>{try{return JSON.parse(store("mieiId")||"[]")}catch(e){return[]}};
 const addMine=id=>store("mieiId",JSON.stringify(mine().concat(id)));
 
-CATS.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;$("cat").appendChild(o)});
+CATS.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=lab(c);$("cat").appendChild(o)});
 
 function banner(t){$("banner").textContent=t;$("banner").classList.toggle("hidden",!t)}
 
@@ -126,7 +129,7 @@ function render(){
     const m=items.filter(i=>i.category===cat).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
     if(!m.length)empty++;
     const card=document.createElement("section");card.className="card";
-    const h=document.createElement("h2");h.appendChild(document.createTextNode(cat));
+    const h=document.createElement("h2");h.appendChild(document.createTextNode(lab(cat)));
     const s=document.createElement("small");s.textContent=m.length?m.length+(m.length===1?" piatto":" piatti"):"";
     h.appendChild(s);card.appendChild(h);
     if(!m.length){const e=document.createElement("div");e.className="empty";e.textContent="Ancora niente: serve qualcuno!";card.appendChild(e)}
@@ -144,7 +147,10 @@ function render(){
           if(x.dataset.sure){col.doc(i.id).delete().catch(()=>banner("Non sono riuscito a rimuoverlo."))}
           else{x.dataset.sure="1";x.textContent="Sicuro?";setTimeout(()=>{x.dataset.sure="";x.textContent="✕"},3000)}
         };
-        r.appendChild(x);
+        const ed=document.createElement("button");ed.className="del";ed.textContent="✎";ed.title="Modifica";ed.setAttribute("aria-label","Modifica "+(i.dish||""));
+        ed.onclick=()=>startEdit(i);
+        const ac=document.createElement("div");ac.style.whiteSpace="nowrap";ac.appendChild(ed);ac.appendChild(x);
+        r.appendChild(ac);
       }
       card.appendChild(r);
     });
@@ -162,7 +168,7 @@ function drawChart(){
   const max=Math.max(1,...counts);
   CATS.forEach((k,n)=>{
     const r=document.createElement("div");r.className="bar";
-    const l=document.createElement("span");l.className="lab";l.textContent=k;
+    const l=document.createElement("span");l.className="lab";l.textContent=lab(k);
     const t=document.createElement("div");t.className="track";
     const f=document.createElement("div");f.className="fill";f.style.width=(counts[n]/max*100)+"%";
     t.appendChild(f);
@@ -171,6 +177,18 @@ function drawChart(){
   });
   if(!items.length){const e=document.createElement("div");e.className="empty";e.textContent="Ancora nessun piatto: sii il primo!";c.appendChild(e)}
 }
+
+function resetForm(){
+  editId=null;$("dish").value="";$("note").value="";
+  $("addBtn").textContent="Aggiungi alla lista";$("cancelBtn").classList.add("hidden");
+}
+function startEdit(i){
+  editId=i.id;$("who").value=i.who||"";$("dish").value=i.dish||"";
+  $("cat").value=CATS.includes(i.category)?i.category:CATS[0];$("note").value=i.note||"";
+  $("addBtn").textContent="Salva modifica";$("cancelBtn").classList.remove("hidden");
+  $("who").scrollIntoView({behavior:"smooth",block:"center"});check();
+}
+$("cancelBtn").addEventListener("click",()=>{resetForm();check()});
 
 function check(){$("addBtn").disabled=!(col&&$("who").value.trim()&&$("dish").value.trim())}
 ["who","dish"].forEach(id=>$(id).addEventListener("input",check));
@@ -181,9 +199,15 @@ $("addBtn").addEventListener("click",async()=>{
   if(!who||!dish||!col)return;
   $("addBtn").disabled=true;
   try{
-    const ref=await col.add({who,dish,category:$("cat").value,note:$("note").value.trim(),createdAt:Date.now()});
-    addMine(ref.id);
-    $("dish").value="";$("note").value="";banner("");
+    const data={who,dish,category:$("cat").value,note:$("note").value.trim()};
+    if(editId){
+      await col.doc(editId).update(data);
+      $("who").value="";
+    }else{
+      const ref=await col.add(Object.assign({createdAt:Date.now()},data));
+      addMine(ref.id);
+    }
+    resetForm();banner("");
   }catch(e){banner("Non sono riuscito a salvare. Controlla la connessione e riprova.")}
   check();
 });
